@@ -24,6 +24,7 @@ const routes = [
   { path: '/contact', component: Contact, meta: { banner: makeBanner('Contact Us', 'We would love to hear from you') } },
   { path: '/studentlist', component: () => import('../views/StudentList.vue'), meta: { banner: makeBanner('Student List') } },
   { path: '/teacherlist', component: () => import('../views/TeacherList.vue'), meta: { banner: makeBanner('Teacher List') } },
+  { path: '/result', component: () => import('../views/Result.vue'), meta: { banner: makeBanner('Result') } },
 
   // /menus/single/:id MUST be before /menus/:id
   { path: '/menus/single/:id', name: 'SingleMenuContent', component: SingleMenuContent, props: true, meta: { banner: makeBanner('Details') } },

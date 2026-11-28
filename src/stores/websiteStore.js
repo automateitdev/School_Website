@@ -100,6 +100,9 @@ export const useWebsiteStore = defineStore('website', {
 
         getUser: (state) => state.data?.users ?? null,
 
+        // eims institutes mapped to this website; live pages like /result need one.
+        getInstitutes: (state) => state.data?.institutes ?? [],
+
         getInstituteEiin: (state) => state.data?.users?.EIIN_number || state.data?.users?.eiin_number || '',
         getInstituteType: (state) => state.data?.users?.institute_type || state.data?.users?.type || '',
         getInstituteBoard: (state) => state.data?.users?.edu_board || state.data?.users?.education_board || '',
@@ -318,7 +321,8 @@ export const useWebsiteStore = defineStore('website', {
                 menulists: payload.menulists || [],
                 menumaps: payload.menumaps || {},
                 downloads: payload.downloads || [],
-                footer: payload.footer || null
+                footer: payload.footer || null,
+                institutes: payload.institutes || []
             }
                 
             if (payload.web_presets) {

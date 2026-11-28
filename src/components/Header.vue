@@ -139,8 +139,8 @@
           >
             <li v-for="sub in item.subItems" :key="sub.mm.id">
               <router-link
-                :to="`/menus/${sub.mm.id}`"
-                :class="{ active: isActive(`/menus/${sub.mm.id}`) }"
+                :to="submenuLink(sub)"
+                :class="{ active: isActive(submenuLink(sub)) }"
                 @click="!isDesktop && closeMobileMenu()"
               >
                 {{ sub.mm.submenuassign?.submenu_title || '-' }}
@@ -154,6 +154,16 @@
                 @click="!isDesktop && closeMobileMenu()"
               >
                 Student List
+              </router-link>
+            </li>
+
+            <li v-if="item.menu.menuassign?.menu_title === 'Academic Info' && showResultLink">
+              <router-link
+                to="/result"
+                :class="{ active: isActive('/result') }"
+                @click="!isDesktop && closeMobileMenu()"
+              >
+                Result
               </router-link>
             </li>
 
@@ -219,6 +229,24 @@ const getMenuLabel = (menu) =>
 
 const hasSubItems = (item) => item.subItems && item.subItems.length > 0
 
+// On eims websites an internal result submenu opens the live result page
+// instead of its static content.
+const RESULT_LIKE = ['internal exam result', 'internal result', 'অভ্যন্তরীন পরীক্ষার ফলাফল', 'অভ্যন্তরীণ পরীক্ষার ফলাফল']
+const hasEims = computed(() => websiteStore.getInstitutes.length > 0)
+
+const isResultSubmenu = (sub) => {
+  const assign = sub.mm.submenuassign ?? {}
+  const title = `${assign.submenu_title_bangla ?? ''} ${assign.submenu_title ?? ''}`.toLowerCase()
+  return RESULT_LIKE.some((keyword) => title.includes(keyword))
+}
+
+const submenuLink = (sub) => (hasEims.value && isResultSubmenu(sub) ? '/result' : `/menus/${sub.mm.id}`)
+
+// The separate Result link only when no submenu already opens it.
+const showResultLink = computed(() =>
+  hasEims.value && !menuWithSubItems.value.some((item) => item.subItems.some(isResultSubmenu))
+)
+
 const menuDirectLink = (item) => {
   const menu = item.menu
   if (menu.menu_content) return `/menus/single/${menu.id}`
@@ -280,9 +308,10 @@ const isActive = (link) => route.path === link
 
 const isMenuActive = (item) => {
   if (!hasSubItems(item)) return isActive(menuDirectLink(item))
-  return item.subItems.some(sub => isActive(`/menus/${sub.mm.id}`))
+  return item.subItems.some(sub => isActive(submenuLink(sub)))
     || isActive(`/menus/single/${item.menu.id}`)
     || isActive('/studentlist') && item.menu.menuassign?.menu_title === 'Academic Info'
+    || isActive('/result') && showResultLink.value && item.menu.menuassign?.menu_title === 'Academic Info'
     || isActive('/teacherlist') && item.menu.menuassign?.menu_title === 'Management Info'
 }
 
