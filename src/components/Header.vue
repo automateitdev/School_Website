@@ -115,7 +115,7 @@
             @click="handleMenuRowClick(item)"
           >
             <span
-              v-if="hasSubItems(item)"
+              v-if="hasSubItems(item) || !menuDirectLink(item)"
               class="menu-link menu-link--text"
             >
               {{ getMenuLabel(item.menu) }}
@@ -273,12 +273,15 @@ const builtInLinks = (item) => (BUILT_IN_LINKS[item.menu.menuassign?.menu_title]
 
 const hasSubItems = (item) => item.subItems.length > 0 || builtInLinks(item).length > 0
 
+// A menu without submenus opens its own content, or the home page for "Home".
+// Anything else has nowhere to go, so it shows as plain text like in
+// website_theme_v1 instead of linking to - and lighting up on - the home page.
 const menuDirectLink = (item) => {
   const menu = item.menu
   if (menu.menu_content) return `/menus/single/${menu.id}`
   const title = (menu.menuassign?.menu_title || '').toLowerCase()
   if (title === 'home') return '/'
-  return '/'
+  return null
 }
 
 const openMenus = reactive({})
