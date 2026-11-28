@@ -7,6 +7,12 @@
   font-weight: normal;
 }
 
+/* Font Awesome sets an icon's weight on the icon itself; its glyph (::before)
+   must inherit it, or solid icons (weight 900) render as empty boxes. */
+[class*="fa-"]::before {
+  font-weight: inherit;
+}
+
 :root {
   --vt-c-white: #ffffff;
   --vt-c-white-soft: #f8f8f8;
