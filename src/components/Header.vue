@@ -27,6 +27,18 @@
 
         <div class="top-bar-divider"></div>
 
+        <select
+          v-if="institutes.length > 1"
+          class="institute-select"
+          aria-label="Institute"
+          :value="selectedInstituteId"
+          @change="websiteStore.selectInstitute($event.target.value)"
+        >
+          <option v-for="institute in institutes" :key="institute.eims_institute_id" :value="institute.eims_institute_id">
+            {{ institute.display_name }}
+          </option>
+        </select>
+
         <div
           class="login-dropdown"
           @mouseenter="isDesktop && openLoginMenu()"
@@ -143,37 +155,17 @@
                 :class="{ active: isActive(submenuLink(sub)) }"
                 @click="!isDesktop && closeMobileMenu()"
               >
-                {{ sub.mm.submenuassign?.submenu_title || '-' }}
+                {{ websiteStore.submenuTitle(sub.mm) || '-' }}
               </router-link>
             </li>
 
-            <li v-if="item.menu.menuassign?.menu_title === 'Academic Info'">
+            <li v-for="link in builtInLinks(item)" :key="link.to">
               <router-link
-                to="/studentlist"
-                :class="{ active: isActive('/studentlist') }"
+                :to="link.to"
+                :class="{ active: isActive(link.to) }"
                 @click="!isDesktop && closeMobileMenu()"
               >
-                Student List
-              </router-link>
-            </li>
-
-            <li v-if="item.menu.menuassign?.menu_title === 'Academic Info' && showResultLink">
-              <router-link
-                to="/result"
-                :class="{ active: isActive('/result') }"
-                @click="!isDesktop && closeMobileMenu()"
-              >
-                Result
-              </router-link>
-            </li>
-
-            <li v-if="item.menu.menuassign?.menu_title === 'Management Info'">
-              <router-link
-                to="/teacherlist"
-                :class="{ active: isActive('/teacherlist') }"
-                @click="!isDesktop && closeMobileMenu()"
-              >
-                Our Teachers
+                {{ link.label }}
               </router-link>
             </li>
           </ul>
@@ -223,29 +215,63 @@ const orderedMenuWithSubItems = computed(() => {
   return items
 })
 
-const getMenuLabel = (menu) =>
-  menu?.menuassign?.menu_title ||
-  ''
+const getMenuLabel = (menu) => websiteStore.menuTitle(menu)
 
-const hasSubItems = (item) => item.subItems && item.subItems.length > 0
+const institutes = computed(() => websiteStore.getInstitutes)
+const selectedInstituteId = computed(() => websiteStore.getSelectedInstituteId)
+const hasEims = computed(() => institutes.value.length > 0)
 
-// On eims websites an internal result submenu opens the live result page
-// instead of its static content.
-const RESULT_LIKE = ['internal exam result', 'internal result', 'অভ্যন্তরীন পরীক্ষার ফলাফল', 'অভ্যন্তরীণ পরীক্ষার ফলাফল']
-const hasEims = computed(() => websiteStore.getInstitutes.length > 0)
-
-const isResultSubmenu = (sub) => {
+const subTitle = (sub) => {
   const assign = sub.mm.submenuassign ?? {}
-  const title = `${assign.submenu_title_bangla ?? ''} ${assign.submenu_title ?? ''}`.toLowerCase()
-  return RESULT_LIKE.some((keyword) => title.includes(keyword))
+  return `${assign.submenu_title_bangla ?? ''} ${assign.submenu_title ?? ''}`.toLowerCase()
+}
+const matches = (sub, keywords) => keywords.some((keyword) => subTitle(sub).includes(keyword.toLowerCase()))
+
+// The same rules as website_theme_v1: on eims websites these submenus open the
+// live eims page instead of their static content. Teacher lists match the exact
+// catalogue titles so "Head Teacher" or "Teacher Attendance" are left alone.
+const LIVE_PAGES = [
+  { to: '/class-routine', like: ['class schedule', 'class routine', 'শ্রেণী সময়সূচি', 'শ্রেণি সময়সূচি', 'ক্লাস রুটিন', 'শ্রেণি রুটিন'] },
+  { to: '/exam-routine', like: ['exam schedule', 'exam routine', 'পরীক্ষার সময়সূচি', 'পরীক্ষার রুটিন'] },
+  { to: '/result', like: ['internal exam result', 'internal result', 'অভ্যন্তরীন পরীক্ষার ফলাফল', 'অভ্যন্তরীণ পরীক্ষার ফলাফল'] },
+  { to: '/teacherlist', titles: ['our teachers', 'teachers'] }
+]
+
+const isPage = (sub, page) => page.titles
+  ? page.titles.includes((sub.mm.submenuassign?.submenu_title ?? '').trim().toLowerCase())
+  : matches(sub, page.like)
+
+const livePageOf = (sub) => (hasEims.value ? LIVE_PAGES.find((page) => isPage(sub, page)) : undefined)
+
+const submenuLink = (sub) => livePageOf(sub)?.to ?? `/menus/${sub.mm.id}`
+
+// Any submenu standing for this page: on an eims website it opens the page,
+// elsewhere it keeps its own content; either way no extra link is added.
+const anySubMenuFor = (to) => {
+  const page = LIVE_PAGES.find((p) => p.to === to)
+  return menuWithSubItems.value.some((item) => item.subItems.some((sub) => isPage(sub, page)))
 }
 
-const submenuLink = (sub) => (hasEims.value && isResultSubmenu(sub) ? '/result' : `/menus/${sub.mm.id}`)
+// The website's own pages, added by menu title; eims pages only on eims websites.
+const BUILT_IN_LINKS = {
+  'Academic Info': [
+    { to: '/studentlist', label: 'Student List', like: ['শিক্ষার্থী', 'student'] },
+    { to: '/academic-calendar', label: 'Academic Calendar', like: ['calendar', 'calender', 'ক্যালেন্ডার', 'পঞ্জিকা'], eims: true },
+    { to: '/class-routine', label: 'Class Routine', eims: true, live: true },
+    { to: '/exam-routine', label: 'Exam Routine', eims: true, live: true },
+    { to: '/result', label: 'Result', eims: true, live: true }
+  ],
+  'Management Info': [
+    { to: '/teacherlist', label: 'Our Teachers', live: true }
+  ]
+}
 
-// The separate Result link only when no submenu already opens it.
-const showResultLink = computed(() =>
-  hasEims.value && !menuWithSubItems.value.some((item) => item.subItems.some(isResultSubmenu))
-)
+const builtInLinks = (item) => (BUILT_IN_LINKS[item.menu.menuassign?.menu_title] ?? []).filter((link) => {
+  if (link.eims && !hasEims.value) return false
+  return link.live ? !anySubMenuFor(link.to) : !item.subItems.some((sub) => matches(sub, link.like))
+})
+
+const hasSubItems = (item) => item.subItems.length > 0 || builtInLinks(item).length > 0
 
 const menuDirectLink = (item) => {
   const menu = item.menu
@@ -310,9 +336,7 @@ const isMenuActive = (item) => {
   if (!hasSubItems(item)) return isActive(menuDirectLink(item))
   return item.subItems.some(sub => isActive(submenuLink(sub)))
     || isActive(`/menus/single/${item.menu.id}`)
-    || isActive('/studentlist') && item.menu.menuassign?.menu_title === 'Academic Info'
-    || isActive('/result') && showResultLink.value && item.menu.menuassign?.menu_title === 'Academic Info'
-    || isActive('/teacherlist') && item.menu.menuassign?.menu_title === 'Management Info'
+    || builtInLinks(item).some(link => isActive(link.to))
 }
 
 const handleDocumentClick = (e) => {
@@ -519,6 +543,23 @@ header {
 
 .login-btn {
   border-width: 1px;
+}
+
+.institute-select {
+  max-width: 220px;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(36, 138, 164, 0.98);
+  color: #fff;
+  cursor: pointer;
+}
+
+.institute-select option {
+  color: #0f172a;
+  background: #fff;
 }
 
 .login-btn:hover,

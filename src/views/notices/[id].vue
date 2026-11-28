@@ -44,7 +44,6 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import axios from '@/plugins/axios.js'
 import { useWebsiteStore } from '@/stores/websiteStore'
 import { useNoticeFileUrl } from '@/composables/useImageUrl'
 const route = useRoute()
@@ -73,17 +72,10 @@ const loadNotice = async (id) => {
   loading.value = true
   notice.value = websiteStore.getNoticeById(id)
 
+  // Notices come with indexdata; refresh it once for a notice not loaded yet.
   if (!notice.value) {
-    try {
-      const response = await axios.get(`notices/${id}`)
-      const payload = Array.isArray(response.data)
-        ? response.data[0]
-        : response.data.data ?? response.data
-      notice.value = payload ?? null
-    } catch (error) {
-      notice.value = null
-      console.warn('[NoticeDetail] failed to fetch notice:', error)
-    }
+    await websiteStore.fetchAllData()
+    notice.value = websiteStore.getNoticeById(id)
   }
 
   loading.value = false

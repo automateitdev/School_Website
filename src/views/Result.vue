@@ -152,9 +152,8 @@ const years = computed(() => websiteStore.classInfo?.academicYear ?? [])
 const yearName = computed(() => years.value.find((year) => year.id == academicYearId.value)?.year_name ?? '')
 const hasHighest = computed(() => result.value?.result.subjects.some((subject) => subject.highest_mark != null))
 
-onMounted(() => {
-  if (!websiteStore.classInfo?.academicYear) websiteStore.fetchClassInfo()
-})
+// Always refresh: the persisted copy may belong to another institute.
+onMounted(() => websiteStore.fetchClassInfo())
 
 // Only exams with a published result are listed.
 async function loadExams() {

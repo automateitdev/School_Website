@@ -7,8 +7,6 @@ import NoticesPage from '../views/notices/index.vue'
 import NoticeDetails from '../views/notices/[id].vue'
 import AboutDetails from '../views/AboutDetails.vue'
 import ContentPage from '../views/ContentPage.vue'
-import NewsList from '../views/news/index.vue'
-import NewsDetail from '../views/news/[id].vue'
 import VideoGallery from '../views/VideoGallery.vue'
 import PhotoGallery from '../views/PhotoGallery.vue'
 import Speeches from '../views/Speeches.vue'
@@ -25,6 +23,9 @@ const routes = [
   { path: '/studentlist', component: () => import('../views/StudentList.vue'), meta: { banner: makeBanner('Student List') } },
   { path: '/teacherlist', component: () => import('../views/TeacherList.vue'), meta: { banner: makeBanner('Teacher List') } },
   { path: '/result', component: () => import('../views/Result.vue'), meta: { banner: makeBanner('Result') } },
+  { path: '/academic-calendar', component: () => import('../views/AcademicCalendar.vue'), meta: { banner: makeBanner('Academic Calendar') } },
+  { path: '/class-routine', component: () => import('../views/ClassRoutine.vue'), meta: { banner: makeBanner('Class Routine') } },
+  { path: '/exam-routine', component: () => import('../views/ExamRoutine.vue'), meta: { banner: makeBanner('Exam Routine') } },
 
   // /menus/single/:id MUST be before /menus/:id
   { path: '/menus/single/:id', name: 'SingleMenuContent', component: SingleMenuContent, props: true, meta: { banner: makeBanner('Details') } },
@@ -33,8 +34,9 @@ const routes = [
   { path: '/notices', component: NoticesPage, meta: { banner: makeBanner('All Notices') } },
   { path: '/notices/:id', name: 'NoticeDetails', component: NoticeDetails, props: true, alias: '/notice/:id', meta: { banner: makeBanner('Notice Details') } },
 
-  { path: '/news', component: NewsList, meta: { banner: makeBanner('News') } },
-  { path: '/news/:id', name: 'NewsDetail', component: NewsDetail, props: true, meta: { banner: makeBanner('News') } },
+  // The API has no news; old /news links open the website's notices.
+  { path: '/news', redirect: '/notices' },
+  { path: '/news/:id', redirect: (to) => `/notices/${to.params.id}` },
 
   { path: '/videos', component: VideoGallery, meta: { banner: makeBanner('Video Gallery') } },
   { path: '/photogallery', component: PhotoGallery, meta: { banner: makeBanner('Photo Gallery') } },

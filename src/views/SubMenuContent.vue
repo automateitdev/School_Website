@@ -24,7 +24,7 @@
         <header class="smc__header">
           <span class="smc__eyebrow">Menu Information</span>
           <h1 class="smc__title">
-            {{ content["subItems"][0]["mm"].submenuassign?.submenu_title || 'Details' }}
+            {{ store.submenuTitle(content["subItems"][0]["mm"]) || 'Details' }}
           </h1>
           <div class="smc__divider"></div>
         </header>
