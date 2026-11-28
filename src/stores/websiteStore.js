@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import axios from '@/plugins/axios.js'
+import axios, { getSelectedInstitute, setSelectedInstitute } from '@/plugins/axios.js'
 
 const extractApiPayload = (response) => {
     if (!response) return null
@@ -11,12 +11,16 @@ const extractApiPayload = (response) => {
 const normalizeArrayResult = (payload, fallback = []) => {
     if (Array.isArray(payload)) return payload
     if (!payload) return fallback
+    if (Array.isArray(payload.studentlist)) return payload.studentlist
+    if (Array.isArray(payload.teacherlist)) return payload.teacherlist
     if (Array.isArray(payload.students)) return payload.students
     if (Array.isArray(payload.teachers)) return payload.teachers
     if (Array.isArray(payload.items)) return payload.items
     if (Array.isArray(payload.list)) return payload.list
     return fallback
 }
+
+const pickTitle = (en, bn) => String(en ?? '').trim() || String(bn ?? '').trim()
 
 const slugify = (value) => String(value || '')
     .toLowerCase()
@@ -102,6 +106,12 @@ export const useWebsiteStore = defineStore('website', {
 
         // eims institutes mapped to this website; live pages like /result need one.
         getInstitutes: (state) => state.data?.institutes ?? [],
+
+        getSelectedInstituteId: (state) => state.data?.selectedInstitute ?? null,
+
+        // English titles, or the Bangla one when a menu has no English title.
+        menuTitle: () => (menu) => pickTitle(menu?.menuassign?.menu_title, menu?.menuassign?.menu_title_bangla),
+        submenuTitle: () => (mm) => pickTitle(mm?.submenuassign?.submenu_title, mm?.submenuassign?.submenu_title_bangla),
 
         getInstituteEiin: (state) => state.data?.users?.EIIN_number || state.data?.users?.eiin_number || '',
         getInstituteType: (state) => state.data?.users?.institute_type || state.data?.users?.type || '',
@@ -322,7 +332,8 @@ export const useWebsiteStore = defineStore('website', {
                 menumaps: payload.menumaps || {},
                 downloads: payload.downloads || [],
                 footer: payload.footer || null,
-                institutes: payload.institutes || []
+                institutes: payload.institutes || [],
+                selectedInstitute: payload.selected_institute ?? null
             }
                 
             if (payload.web_presets) {
@@ -351,19 +362,15 @@ export const useWebsiteStore = defineStore('website', {
                 : []
 
             this.data = cleanData
+
+            // The backend falls back to the default institute when the saved
+            // choice is no longer mapped to this website - keep them in step.
+            if (getSelectedInstitute() !== cleanData.selectedInstitute) {
+                setSelectedInstitute(cleanData.selectedInstitute)
+            }
             } catch (e) {
-                console.warn('[websiteStore] Primary API failed. Fetching fallback indexdata.json.', e.message)
-                try {
-                    const fallbackUrl = `${import.meta.env.BASE_URL}indexdata.json`
-                const fallbackRes = await fetch(fallbackUrl)
-                    if (!fallbackRes.ok) throw new Error('Failed to fetch dummy data')
-                    const fallbackData = await fallbackRes.json()
-                    this.data = fallbackData
-                    this.error = null
-                } catch (fallbackError) {
-                    console.error('[websiteStore] Fast fallback failed too:', fallbackError)
-                    this.error = fallbackError.message
-                }
+                // Keep whatever this website showed last rather than another site's data.
+                this.error = e?.message || 'Failed to load website data'
             } finally {
                 this.isLoading = false
             }
@@ -408,86 +415,14 @@ export const useWebsiteStore = defineStore('website', {
                     }))
             }
 
-            const endpoints = [
-                'menu-submenus',
-                'menumsubmenus',
-                'menus',
-                'menus-submenus',
-                'menu-submenu',
-                'menu/submenus'
-            ]
-            let response = null
-            for (const endpoint of endpoints) {
-                try {
-                    response = await axios.get(endpoint)
-                    if (response?.data) break
-                } catch (innerError) {
-                    response = null
-                }
-            }
-
-            const fallbackMenus = buildFallbackMenus()
-            if (!response || !response.data) {
-                if (fallbackMenus.length) {
-                    this.menuSubmenus = fallbackMenus
-                    return this.menuSubmenus
-                }
-                this.menuSubmenus = []
-                this.error = 'Menu API did not return valid data'
-                return this.menuSubmenus
-            }
-
-            const rawPayload = Array.isArray(response.data)
-                ? response.data
-                : response.data.data ?? response.data.menuSubmenus ?? response.data.menu_submenus ?? []
-            const payload = Array.isArray(rawPayload) ? rawPayload : []
-
-            this.menuSubmenus = payload.map(menu => normalizeMenu(menu))
-            if (!this.menuSubmenus.length && fallbackMenus.length) {
-                this.menuSubmenus = fallbackMenus
-            }
+            // indexdata carries the menus; the API has no separate menu endpoint.
+            this.menuSubmenus = buildFallbackMenus()
             return this.menuSubmenus
         },
 
+        // The footer comes with indexdata (fetchAllData); there is no footer endpoint.
         async fetchFooterData() {
-            this.error = null
-            if (this.footer || this.data?.footer) {
-                return this.footer || this.data.footer
-            }
-
-            const endpoints = ['footer', 'footer-data', 'footerinfo', 'indexdata']
-            let response = null
-
-            for (const endpoint of endpoints) {
-                try {
-                    response = await axios.get(endpoint)
-                    if (response?.data) break
-                } catch (innerError) {
-                    response = null
-                }
-            }
-
-            if (!response || !response.data) {
-                return null
-            }
-
-            let payload = response.data
-            if (payload.data) payload = payload.data
-            if (payload.footer) payload = payload.footer
-
-            const normalized = {
-                footer_image: payload.footer_image || '',
-                footer_text: payload.footer_text || '',
-                footer_links: Array.isArray(payload.footer_links) ? payload.footer_links : [],
-                footer_address: payload.footer_address || '',
-                footer_phone: payload.footer_phone || '',
-                footer_email: payload.footer_email || ''
-            }
-
-            this.footer = normalized
-            if (!this.data) this.data = {}
-            this.data.footer = normalized
-            return normalized
+            return this.footer || this.data?.footer || null
         },
 
         async fetchTeacherList() {
@@ -552,129 +487,28 @@ export const useWebsiteStore = defineStore('website', {
             }
         },
 
+        // Galleries and speeches come with indexdata; the API has no endpoints of their own.
         async fetchVideoGalleries() {
-            this.error = null
-            const endpoints = ['video-galleries', 'videogalleries', 'galleries?type=video']
-            let response = null
-
-            for (const endpoint of endpoints) {
-                try {
-                    response = await axios.get(endpoint)
-                    if (response?.data) break
-                } catch (innerError) {
-                    response = null
-                }
-            }
-
-            const fallbackVideos = (this.data?.galleries ?? []).filter(g => g.content_type === 'video')
-            if (!response || !response.data) {
-                this.videoGalleries = fallbackVideos
-                return this.videoGalleries
-            }
-
-            const payload = Array.isArray(response.data)
-                ? response.data
-                : response.data.data ?? response.data.videoGalleries ?? response.data.videogalleries ?? response.data.galleries ?? []
-
-            this.videoGalleries = Array.isArray(payload) ? payload : []
-            if (!this.videoGalleries.length) {
-                this.videoGalleries = fallbackVideos
-            }
+            this.videoGalleries = (this.data?.galleries ?? []).filter(g => g.content_type === 'video')
             return this.videoGalleries
         },
 
         async fetchVideoGalleryDetail(identifier) {
-            this.error = null
-            this.videoGalleryDetail = null
-
-            const normalizedId = String(identifier ?? '').trim()
-            const isUrlLike = /^(https?:)?\/\//i.test(normalizedId)
-            const hasPathChars = normalizedId.includes('/')
-            const isSafeIdentifier = /^[a-zA-Z0-9-_]+$/.test(normalizedId)
-            const isSingleNonNumericChar = normalizedId.length === 1 && Number.isNaN(Number(normalizedId))
-
-            const fallback = this.getVideoGalleryBySlugOrId(normalizedId)
-            if (!normalizedId || isUrlLike || hasPathChars || isSingleNonNumericChar || (!isSafeIdentifier && fallback)) {
-                this.videoGalleryDetail = fallback
-                return fallback
-            }
-
-            const endpoints = [`video-galleries/${normalizedId}`, `videogalleries/${normalizedId}`]
-            let response = null
-
-            for (const endpoint of endpoints) {
-                try {
-                    response = await axios.get(endpoint)
-                    if (response?.data) break
-                } catch (innerError) {
-                    response = null
-                }
-            }
-
-            if (!response || !response.data) {
-                this.videoGalleryDetail = fallback
-                return fallback
-            }
-
-            const payload = Array.isArray(response.data)
-                ? response.data[0]
-                : response.data.data ?? response.data
-
-            this.videoGalleryDetail = payload
-            return payload
+            this.videoGalleryDetail = this.getVideoGalleryBySlugOrId(String(identifier ?? '').trim())
+            return this.videoGalleryDetail
         },
 
         async fetchSpeeches() {
-            this.error = null
-            this.isLoading = true
+            if (!this.data) await this.fetchAllData()
+            return this.data?.speeches ?? []
+        },
 
-            try {
-                if (Array.isArray(this.data?.speeches) && this.data.speeches.length > 0) {
-                    return this.data.speeches
-                }
-
-                const endpoints = ['speeches', 'speech', 'indexdata']
-                let response = null
-
-                for (const endpoint of endpoints) {
-                    try {
-                        response = await axios.get(endpoint)
-                        if (response?.data) break
-                    } catch (innerError) {
-                        response = null
-                    }
-                }
-
-                if (!response || !response.data) {
-                    this.data = this.data || {}
-                    this.data.speeches = []
-                    return []
-                }
-
-                let payload = response.data
-                if (payload.data) payload = payload.data
-
-                const speeches = Array.isArray(payload.speeches)
-                    ? payload.speeches
-                    : Array.isArray(payload)
-                        ? payload
-                        : Array.isArray(payload.data)
-                            ? payload.data
-                            : Array.isArray(payload.items)
-                                ? payload.items
-                                : []
-
-                this.data = this.data || {}
-                this.data.speeches = speeches
-                return speeches
-            } catch (error) {
-                this.error = error?.message || 'Failed to load speeches'
-                this.data = this.data || {}
-                this.data.speeches = []
-                return []
-            } finally {
-                this.isLoading = false
-            }
+        // Live eims pages show the institute picked here; reload so every
+        // page and the menus load that institute's data.
+        selectInstitute(id) {
+            if (id === this.getSelectedInstituteId) return
+            setSelectedInstitute(id)
+            window.location.reload()
         },
 
         getNoticeById(id) {

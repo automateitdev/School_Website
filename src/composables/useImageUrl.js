@@ -7,6 +7,7 @@ const getInstId = () => {
     try {
         const store = useWebsiteStore()
         if (store.getBasic?.institute_id) return store.getBasic.institute_id
+        if (store.getUser?.institute_id) return store.getUser.institute_id
         if (store.data?.aboutinstitutes?.institute_id) return store.data.aboutinstitutes.institute_id
         if (store.data?.sliders?.[0]?.institute_id) return store.data.sliders[0].institute_id
         if (store.data?.galleries?.[0]?.institute_id) return store.data.galleries[0].institute_id
@@ -195,18 +196,23 @@ export const useGalleryImageUrl = (albumFolder, img, galleryInstituteId = null) 
 // Teacher photos
 // pattern: storage/{institute_id}/images/teachers/photo/{file}
 // ─────────────────────────────────────────────
+// eims teachers come with a full photo URL
 export const useTeacherPhotoUrl = (photoName) => {
     if (!photoName) return ''
+    if (/^https?:\/\//.test(photoName)) return photoName
     return `${STORAGE_BASE}${getInstId()}/images/teachers/photo/${photoName}`
 }
 
 // ─────────────────────────────────────────────
 // Student photos
 // pattern: storage/dp/{institute_id}/{studentId}/{image}
+// eims students come with a full URL; 'sub' ones live on live.academyims.com
 // ─────────────────────────────────────────────
-export const useStudentProfileUrl = (studentId, image) => {
+export const useStudentProfileUrl = (studentId, image, source = 'main') => {
     if (!image) return ''
-    return `${STORAGE_BASE}dp/${getInstId()}/${studentId}/${image}`
+    if (source === 'eims' || /^https?:\/\//.test(image)) return image
+    const host = source === 'sub' ? 'https://live.academyims.com/storage/' : STORAGE_BASE
+    return `${host}dp/${getInstId()}/${studentId}/${image}`
 }
 
 // ─────────────────────────────────────────────

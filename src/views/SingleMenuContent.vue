@@ -58,10 +58,7 @@ const loading = ref(false)
 const pageId = computed(() => props.id || route.params.id)
 const menuItem = computed(() => store.getSingleNavContentId(pageId.value))
 
-const menuTitle = computed(() =>
-  menuItem.value?.menuassign?.menu_title ||
-  'Page'
-)
+const menuTitle = computed(() => store.menuTitle(menuItem.value) || 'Page')
 
 const goBack = () => router.back()
 
