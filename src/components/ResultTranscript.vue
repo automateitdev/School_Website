@@ -391,11 +391,25 @@
 	.transcript b {
 		font-weight: 700;
 	}
+	/* Equal side columns keep the institute block centred on the page,
+	   with the photo (if any) on the left and the grading table on the right. */
 	.transcript-header {
-		display: flex;
-		align-items: flex-start;
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		align-items: start;
 		gap: 12px;
 		margin-bottom: 12px;
+	}
+	.transcript-header .student-photo {
+		grid-column: 1;
+		justify-self: start;
+	}
+	.transcript-header .institute {
+		grid-column: 2;
+	}
+	.transcript-header .grading {
+		grid-column: 3;
+		justify-self: end;
 	}
 	.student-photo {
 		width: 90px;
@@ -506,8 +520,12 @@
 	}
 	@media (max-width: 640px) {
 		.transcript-header {
-			flex-wrap: wrap;
-			justify-content: center;
+			grid-template-columns: 1fr;
+			justify-items: center;
+		}
+		.transcript-header > * {
+			grid-column: 1 !important;
+			justify-self: center !important;
 		}
 		.info,
 		.bottom {
