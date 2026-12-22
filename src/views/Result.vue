@@ -44,7 +44,8 @@
         <div class="print-row no-print">
           <button type="button" class="btn secondary" @click="print"><i class="fas fa-print"></i> Print</button>
         </div>
-        <ResultTranscript :transcript="result.result.transcript" :student="result.student" :exam-name="result.exam.exam_name" />
+        <CombinedTranscript v-if="isCombined" :transcript="result.result.transcript" :student="result.student" :exam-name="result.exam.exam_name" />
+        <ResultTranscript v-else :transcript="result.result.transcript" :student="result.student" :exam-name="result.exam.exam_name" />
       </div>
 
       <div v-else-if="result" ref="marksheetEl" class="marksheet panel">
@@ -128,6 +129,7 @@ import { ref, computed, onMounted } from 'vue'
 import axios from '@/plugins/axios.js'
 import { useWebsiteStore } from '@/stores/websiteStore'
 import ResultTranscript from '@/components/ResultTranscript.vue'
+import CombinedTranscript from '@/components/CombinedTranscript.vue'
 
 const EXAM_TYPES = [
   { value: 'class_test', label: 'Class Test' },
@@ -155,8 +157,12 @@ const hasHighest = computed(() => result.value?.result.subjects.some((subject) =
 // Always refresh: the persisted copy may belong to another institute.
 onMounted(() => websiteStore.fetchClassInfo())
 
+// Switching year or exam type quickly must not let an older, slower answer win.
+let examsRequest = 0
+
 // Only exams with a published result are listed.
 async function loadExams() {
+  const request = ++examsRequest
   exams.value = []
   examKey.value = ''
   result.value = null
@@ -168,11 +174,11 @@ async function loadExams() {
     const res = await axios.get('result-exams', {
       params: { academic_year_id: academicYearId.value, exam_type: examType.value }
     })
-    exams.value = res.data.exams ?? []
+    if (request === examsRequest) exams.value = res.data.exams ?? []
   } catch (err) {
-    message.value = err.response?.data?.message ?? 'Could not load exams.'
+    if (request === examsRequest) message.value = err.response?.data?.message ?? 'Could not load exams.'
   } finally {
-    examsLoading.value = false
+    if (request === examsRequest) examsLoading.value = false
   }
 }
 
@@ -210,6 +216,8 @@ function number(value) {
 }
 
 const marksheetEl = ref(null)
+// The combined mark sheet is a landscape page, as in the institute portal.
+const isCombined = computed(() => result.value?.exam?.exam_type === 'combined')
 
 // Prints a copy of the marksheet alone, on one A4 page.
 function print() {
@@ -223,7 +231,7 @@ function print() {
   const printStyle = document.createElement('style')
   printStyle.textContent = `
     .result-print-root { display: none; }
-    @page { size: A4; margin: 10mm; }
+    @page { size: A4 ${isCombined.value ? 'landscape' : 'portrait'}; margin: ${isCombined.value ? '6mm' : '10mm'}; }
     @media print {
       body.result-printing { margin: 0 !important; padding: 0 !important; background: #fff !important; }
       body.result-printing > *:not(.result-print-root) { display: none !important; }
